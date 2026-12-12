@@ -2,6 +2,7 @@
 
 layout(location = 0) in vec3 v_world_pos;
 layout(location = 1) in vec3 v_world_normal;
+layout(location = 2) in vec2 v_uv;
 
 layout(location = 0) out vec4 final_color;
 
@@ -20,6 +21,8 @@ layout(set = 1, binding = 0) uniform ModelUniforms {
     vec4 albedo;
     vec4 specular;
 } object;
+
+layout(set = 1, binding = 1) uniform sampler2D albedo_texture;
 
 struct PointLight {
     vec4 position; 
@@ -40,27 +43,29 @@ layout(std430, set = 0, binding = 2) readonly buffer SpotLights {
     SpotLight spot_lights[];
 };
 
-vec3 blinnPhong(vec3 N, vec3 V, vec3 L, vec3 radiance) {
+vec3 blinnPhong(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo) {
     float ndl = max(dot(N, L), 0.0);
     vec3 H = normalize(L + V);
     float spec = ndl > 0.0 ? pow(max(dot(N, H), 0.0), object.specular.w) : 0.0;
-    return radiance * (object.albedo.rgb * ndl + object.specular.rgb * spec);
+    return radiance * (albedo * ndl + object.specular.rgb * spec);
 }
 
 void main() {
+    vec3 albedo = texture(albedo_texture, v_uv).rgb;
+
     vec3 N = normalize(v_world_normal);
     vec3 V = normalize(scene.camera_pos.xyz - v_world_pos);
 
-    vec3 color = scene.ambient.rgb * object.albedo.rgb;
+    vec3 color = scene.ambient.rgb * albedo;
 
     vec3 Ld = -normalize(scene.dir_direction.xyz);
-    color += blinnPhong(N, V, Ld, scene.dir_color.rgb);
+    color += blinnPhong(N, V, Ld, scene.dir_color.rgb, albedo);
 
     for (int i = 0; i < scene.counts.x; ++i) {
         vec3 to_light = point_lights[i].position.xyz - v_world_pos;
         float dist2 = max(dot(to_light, to_light), 1e-4);
         vec3 L = to_light * inversesqrt(dist2);
-        color += blinnPhong(N, V, L, point_lights[i].color.rgb / dist2);
+        color += blinnPhong(N, V, L, point_lights[i].color.rgb / dist2, albedo);
     }
 
     for (int i = 0; i < scene.counts.y; ++i) {
@@ -75,7 +80,7 @@ void main() {
         float edge = clamp((cos_theta - cos_outer) / max(cos_inner - cos_outer, 1e-4), 0.0, 1.0);
         edge = smoothstep(0.0, 1.0, edge);
 
-        color += blinnPhong(N, V, L, s.color.rgb / dist2 * edge);
+        color += blinnPhong(N, V, L, s.color.rgb / dist2 * edge, albedo);
     }
 
     final_color = vec4(color, 1.0);
