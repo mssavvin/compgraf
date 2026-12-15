@@ -10,6 +10,7 @@ layout(location = 2) out vec2 v_uv;
 
 layout(set = 0, binding = 0) uniform SceneUniforms {
     mat4 view_proj;
+    mat4 shadow_view_proj;
     vec4 camera_pos;
     vec4 ambient;       
     vec4 dir_direction;
